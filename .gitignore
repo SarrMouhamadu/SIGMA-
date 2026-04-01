@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.pkl
+
+EXTRACTEUR/faces_output/
+EXTRACTEUR/images_input/
+EXTRACTEUR/zz Images Recolte/
+
+static/utilisateurs/
+Presences/
