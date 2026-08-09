@@ -1,6 +1,10 @@
 flask
 opencv-python
+opencv-contrib-python
 numpy
 pandas
 scikit-learn
 joblib
+flask-sqlalchemy
+psycopg2-binary
+python-dotenv

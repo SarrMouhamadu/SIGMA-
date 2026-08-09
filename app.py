@@ -2,11 +2,16 @@
 
 import cv2
 import os
+from dotenv import load_dotenv
+
+# Chargement des variables d'environnement depuis le fichier .env
+load_dotenv()
 
 # Résoudre le problème d'autorisation AVFoundation sous macOS pour OpenCV
 os.environ['OPENCV_AVFOUNDATION_SKIP_AUTH'] = '1'
 
 from flask import Flask, request, render_template, Response
+from flask_sqlalchemy import SQLAlchemy
 from datetime import date, datetime
 import numpy as np
 from sklearn.neighbors import KNeighborsClassifier
@@ -15,6 +20,71 @@ import joblib
 
 # Création de l'application Flask
 app = Flask(__name__)
+
+# Vérification et sélection intelligente du backend BDD (PostgreSQL ou SQLite)
+def get_working_database_uri():
+    db_url = os.getenv('DATABASE_URL', 'postgresql://postgres:postgres@localhost:5432/sigma_db')
+    if db_url.startswith('postgresql'):
+        try:
+            from sqlalchemy import create_engine
+            engine = create_engine(db_url, connect_args={'connect_timeout': 2})
+            conn = engine.connect()
+            conn.close()
+            print(f"[DB] Connexion PostgreSQL établie avec succès ({db_url}).")
+            return db_url
+        except Exception as e:
+            print(f"[DB] PostgreSQL non disponible localement ({e}). Basculement automatique vers SQLite (sqlite:///sigma.db).")
+            return 'sqlite:///sigma.db'
+    return db_url
+
+# Configuration de la base de données
+app.config['SQLALCHEMY_DATABASE_URI'] = get_working_database_uri()
+app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+app.config['SECRET_KEY'] = os.getenv('SECRET_KEY', 'sigma_secret_key_2026')
+
+db = SQLAlchemy(app)
+
+# ==================== MODÈLES ORM SQLALCHEMY ====================
+
+class User(db.Model):
+    __tablename__ = 'users'
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.String(50), unique=True, nullable=False)
+    name = db.Column(db.String(100), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    attendances = db.relationship('Attendance', backref='user', lazy=True, cascade="all, delete-orphan")
+
+class Attendance(db.Model):
+    __tablename__ = 'attendances'
+    id = db.Column(db.Integer, primary_key=True)
+    user_db_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+    user_custom_id = db.Column(db.String(50), nullable=False)
+    user_name = db.Column(db.String(100), nullable=False)
+    date_str = db.Column(db.String(20), nullable=False)
+    time_str = db.Column(db.String(20), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+# Initialisation et synchronisation de la base de données
+def init_db():
+    with app.app_context():
+        db.create_all()
+        print("[DB] Tables de la base de données initialisées avec succès.")
+
+        # Synchronisation des utilisateurs physiques vers la base de données
+        try:
+            utilisateurs = os.listdir('static/utilisateurs')
+            for u in utilisateurs:
+                if '_' in u:
+                    nom, uid = u.split('_')
+                    existing = User.query.filter_by(user_id=str(uid)).first()
+                    if not existing:
+                        new_user = User(user_id=str(uid), name=nom)
+                        db.session.add(new_user)
+            db.session.commit()
+        except Exception as e:
+            print("[DB] Erreur synchronisation utilisateurs:", e)
+
+# ==================== LOGIQUE RECONNAISSANCE & ML ====================
 
 # Nombre d'images à capturer pour chaque utilisateur
 nb_images = 30
@@ -45,7 +115,11 @@ if f'Presence-{date_du_jour}.csv' not in os.listdir('Presences'):
 
 # Compter le nombre total d'utilisateurs enregistrés
 def nombre_utilisateurs():
-    return len(os.listdir('static/utilisateurs'))
+    with app.app_context():
+        try:
+            return User.query.count()
+        except Exception:
+            return len(os.listdir('static/utilisateurs'))
 
 # Extraction des visages avec YuNet (Deep Learning)
 def extraire_visages(img):
@@ -74,7 +148,6 @@ def identifier_visage(embedding):
     modele = joblib.load('static/modele/modele_reconnaissance.pkl')
     distances, indices = modele.kneighbors([embedding], n_neighbors=1)
     distance_cosinus = distances[0][0]
-    # Seuil de distance cosinus (si > 0.65, le visage n'est pas reconnu)
     if distance_cosinus > 0.65:
         return "Inconnu"
     return modele.predict([embedding])[0]
@@ -101,35 +174,71 @@ def entrainer_modele():
         joblib.dump(knn, 'static/modele/modele_reconnaissance.pkl')
         print(f"[ML] Modèle KNN 128D réentraîné avec succès sur {len(embeddings)} images.")
 
-# Extraire les données de présence du jour
+# Extraire les données de présence du jour depuis la base de données
 def extraire_presence():
-    df = pd.read_csv(f'Presences/Presence-{date_du_jour}.csv')
-    return df['Nom'], df['Identifiant'], df['Heure'], len(df)
+    with app.app_context():
+        try:
+            today_atts = Attendance.query.filter_by(date_str=date_du_jour).all()
+            noms = [a.user_name for a in today_atts]
+            ids = [a.user_custom_id for a in today_atts]
+            heures = [a.time_str for a in today_atts]
+            return noms, ids, heures, len(today_atts)
+        except Exception:
+            df = pd.read_csv(f'Presences/Presence-{date_du_jour}.csv')
+            return df['Nom'], df['Identifiant'], df['Heure'], len(df)
 
-# Ajouter une présence pour un utilisateur
+# Ajouter une présence pour un utilisateur dans la base de données
 def ajouter_presence(nom_complet):
-    try:
-        nom, identifiant = nom_complet.split('_')
-        heure_actuelle = datetime.now().strftime("%H:%M:%S")
-        df = pd.read_csv(f'Presences/Presence-{date_du_jour}.csv')
-        if int(identifiant) not in list(df['Identifiant']):
-            with open(f'Presences/Presence-{date_du_jour}.csv', 'a') as f:
-                f.write(f'\n{nom},{identifiant},{heure_actuelle}')
-    except Exception:
-        pass
+    with app.app_context():
+        try:
+            nom, identifiant = nom_complet.split('_')
+            heure_actuelle = datetime.now().strftime("%H:%M:%S")
+            
+            existing = Attendance.query.filter_by(user_custom_id=str(identifiant), date_str=date_du_jour).first()
+            if not existing:
+                user_obj = User.query.filter_by(user_id=str(identifiant)).first()
+                user_db_id = user_obj.id if user_obj else None
+                new_att = Attendance(
+                    user_db_id=user_db_id,
+                    user_custom_id=str(identifiant),
+                    user_name=nom,
+                    date_str=date_du_jour,
+                    time_str=heure_actuelle
+                )
+                db.session.add(new_att)
+                db.session.commit()
+                print(f"[DB] Présence enregistrée pour {nom} ({identifiant}) à {heure_actuelle}")
 
-# Obtenir tous les utilisateurs
+                # Rétrocompatibilité CSV
+                if f'Presence-{date_du_jour}.csv' in os.listdir('Presences'):
+                    with open(f'Presences/Presence-{date_du_jour}.csv', 'a') as f:
+                        f.write(f'\n{nom},{identifiant},{heure_actuelle}')
+        except Exception as e:
+            print("[DB] Erreur ajout présence:", e)
+
+# Obtenir tous les utilisateurs depuis la base de données
 def tous_utilisateurs():
-    dossiers = os.listdir('static/utilisateurs')
-    noms, ids = [], []
-    for dossier in dossiers:
-        if '_' in dossier:
-            nom, id_ = dossier.split('_')
-            noms.append(nom)
-            ids.append(id_)
-    return dossiers, noms, ids, len(dossiers)
+    with app.app_context():
+        try:
+            users_db = User.query.all()
+            if len(users_db) > 0:
+                dossiers = [f"{u.name}_{u.user_id}" for u in users_db]
+                noms = [u.name for u in users_db]
+                ids = [u.user_id for u in users_db]
+                return dossiers, noms, ids, len(users_db)
+        except Exception:
+            pass
+        
+        dossiers = os.listdir('static/utilisateurs')
+        noms, ids = [], []
+        for dossier in dossiers:
+            if '_' in dossier:
+                nom, id_ = dossier.split('_')
+                noms.append(nom)
+                ids.append(id_)
+        return dossiers, noms, ids, len(dossiers)
 
-# Supprimer un dossier utilisateur
+# Supprimer un dossier utilisateur et son entrée en BDD
 def supprimer_dossier(dossier_utilisateur):
     if os.path.isdir(dossier_utilisateur):
         fichiers = os.listdir(dossier_utilisateur)
@@ -207,9 +316,20 @@ def liste_utilisateurs():
 @app.route('/deleteuser', methods=['GET'])
 def supprimer_utilisateur():
     utilisateur = request.args.get('user')
+    if utilisateur and '_' in utilisateur:
+        with app.app_context():
+            try:
+                nom, uid = utilisateur.split('_')
+                user_obj = User.query.filter_by(user_id=str(uid)).first()
+                if user_obj:
+                    db.session.delete(user_obj)
+                    db.session.commit()
+            except Exception as e:
+                print("[DB] Erreur suppression utilisateur BDD:", e)
+
     supprimer_dossier('static/utilisateurs/' + utilisateur)
 
-    if os.listdir('static/utilisateurs/') == []:
+    if len(User.query.all()) == 0:
         if os.path.exists('static/modele/modele_reconnaissance.pkl'):
             os.remove('static/modele/modele_reconnaissance.pkl')
 
@@ -230,6 +350,17 @@ def ajouter_utilisateur():
 
     if not os.path.isdir(dossier_images):
         os.makedirs(dossier_images)
+
+    # Ajouter l'utilisateur dans la BDD s'il n'existe pas
+    with app.app_context():
+        try:
+            existing = User.query.filter_by(user_id=str(identifiant)).first()
+            if not existing:
+                new_u = User(user_id=str(identifiant), name=nom)
+                db.session.add(new_u)
+                db.session.commit()
+        except Exception as e:
+            print("[DB] Erreur création utilisateur BDD:", e)
 
     i, j = 0, 0
     cap = cv2.VideoCapture(0)
@@ -266,13 +397,17 @@ def ajouter_utilisateur():
     noms, ids, heures, total = extraire_presence()
     return render_template('home.html', names=noms, rolls=ids, times=heures, l=total,
                            totalreg=nombre_utilisateurs(), datetoday2=date_affichage,
-                           mess=f"Utilisateur '{nom}' ajouté avec succès (30 visages alignés capturés).")
+                           mess=f"Utilisateur '{nom}' (ID: {identifiant}) enregistré en BDD et 30 visages capturés.")
 
 if __name__ == '__main__':
+    # Initialisation de la base de données
+    init_db()
+
     # Entraîner au démarrage si des utilisateurs existent
     if len(os.listdir('static/utilisateurs')) > 0:
         try:
             entrainer_modele()
         except Exception as e:
             print("[ML] Erreur initialisation modèle:", e)
+
     app.run(host='0.0.0.0', port=5001, debug=True)
