@@ -10,7 +10,7 @@ load_dotenv()
 # Résoudre le problème d'autorisation AVFoundation sous macOS pour OpenCV
 os.environ['OPENCV_AVFOUNDATION_SKIP_AUTH'] = '1'
 
-from flask import Flask, request, render_template, Response
+from flask import Flask, request, render_template, Response, jsonify
 from flask_sqlalchemy import SQLAlchemy
 from datetime import date, datetime
 import numpy as np
@@ -294,6 +294,32 @@ def accueil():
 @app.route('/video_feed')
 def video_feed():
     return Response(generer_flux_video(), mimetype='multipart/x-mixed-replace; boundary=frame')
+
+@app.route('/api/stats')
+def api_stats():
+    with app.app_context():
+        try:
+            today_atts = Attendance.query.filter_by(date_str=date_du_jour).all()
+            total_users = User.query.count()
+
+            hourly_counts = {}
+            for att in today_atts:
+                if att.time_str:
+                    hour = att.time_str.split(':')[0] + 'h'
+                    hourly_counts[hour] = hourly_counts.get(hour, 0) + 1
+
+            labels = list(hourly_counts.keys()) if hourly_counts else ["08h", "09h", "10h", "11h", "12h"]
+            values = list(hourly_counts.values()) if hourly_counts else [0, 0, 0, 0, 0]
+
+            return jsonify({
+                'success': True,
+                'total_users': total_users,
+                'today_attendances': len(today_atts),
+                'labels': labels,
+                'values': values
+            })
+        except Exception as e:
+            return jsonify({'success': False, 'error': str(e)})
 
 @app.route('/start', methods=['GET'])
 def lancer_reconnaissance():

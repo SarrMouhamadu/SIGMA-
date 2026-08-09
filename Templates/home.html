@@ -2,159 +2,269 @@
 <html lang="fr">
 
 <head>
-    <!-- Métadonnées de base -->
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SIGMA - Système de Présence par Reconnaissance Faciale ML</title>
 
-    <!-- Titre de la page -->
-    <title>Système de Présence par Reconnaissance Faciale</title>
-
-    <!-- Bootstrap 5 & Material Icons -->
+    <!-- Bootstrap 5, Material Icons & Chart.js -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.0.0-beta3/dist/css/bootstrap.min.css" rel="stylesheet">
-    
-    <!-- Style personnalisé -->
-    <style>
-        body {
-            background-image: url('/static/img/Senegal-image-1920.webp');
-            background-size: cover;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            margin-top: 40px;
-        }
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
-        table {
-            border-collapse: collapse;
-            width: 100%;
-            background-color: white;
-        }
-
-        td, th {
-            border: 1px solid black;
-            padding: 8px;
-            text-align: center;
-        }
-
-        tr:nth-child(even) {
-            background-color: #dddddd;
-        }
-
-        .box {
-            border-radius: 20px;
-            background-color: rgba(211, 211, 211, 0.5);
-            padding: 20px;
-            margin: 20px 0;
-        }
-
-        .btn-lg {
-            font-size: 22px;
-            padding: 10px 20px;
-        }
-
-        h1, h2 {
-            color: white;
-            text-align: center;
-        }
-    </style>
+    <!-- Style Glassmorphism & Dark Mode -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 
 <body>
 
-    <div class="container text-center">
-        <h1>Système de Présence par Reconnaissance Faciale</h1>
-        <p class="text-white"><i>Développé par Yaya Diao VS Mahmoud Sarr</i></p>
-    </div>
+    <!-- Barre de Navigation Glassmorphism -->
+    <nav class="navbar navbar-expand-lg my-3">
+        <div class="container">
+            <a class="navbar-brand navbar-brand-custom d-flex align-items-center gap-2" href="/">
+                <i class="material-icons text-primary fs-2">center_focus_strong</i> SIGMA AI
+            </a>
+            <div class="d-flex align-items-center gap-3">
+                <span class="header-badge d-none d-md-inline-flex align-items-center gap-1">
+                    <span class="pulse-dot"></span> SFace 128D & YuNet ML
+                </span>
+                <a href="/listusers" class="btn btn-outline-light btn-sm rounded-pill px-3">
+                    <i class="material-icons align-middle fs-6 me-1">people</i> Gestion Utilisateurs
+                </a>
+            </div>
+        </div>
+    </nav>
 
+    <!-- Alertes & Messages -->
     {% if mess %}
-    <div class="container text-center">
-        <p class="alert alert-info shadow-sm fw-bold">{{ mess }}</p>
-    </div>
-    {% endif %}
-
-    {% if streaming %}
-    <div class="container text-center my-4">
-        <div class="card p-3 bg-dark text-white shadow-lg rounded-3">
-            <h3 class="mb-3"><i class="material-icons text-success align-middle">videocam</i> Reconnaissance Faciale en En direct</h3>
-            <div class="d-flex justify-content-center mb-3">
-                <img src="{{ url_for('video_feed') }}" class="img-fluid rounded border border-2 border-success" style="max-height: 450px;" alt="Flux webcam en direct">
-            </div>
-            <div>
-                <a href="/" class="btn btn-danger btn-lg"><i class="material-icons align-middle">stop</i> Arrêter la caméra</a>
-            </div>
+    <div class="container my-2">
+        <div class="alert alert-info border-0 glass-card text-white d-flex align-items-center gap-2 shadow">
+            <i class="material-icons text-info">info</i>
+            <div>{{ mess }}</div>
         </div>
     </div>
     {% endif %}
 
-    <div class="container">
-        <div class="row">
+    <div class="container my-4">
 
-            <!-- Colonne de gauche : Tableau des présences -->
-            <div class="col-md-6 box">
-                <h2>Présence du {{ datetoday2 }} <i class="material-icons">assignment</i></h2>
-
-                {% if not streaming %}
-                <div class="d-grid gap-2 my-3">
-                    <a href="/start" class="btn btn-primary btn-lg">
-                        Démarrer la reconnaissance <i class="material-icons">beenhere</i>
-                    </a>
+        <!-- Cartes Statistiques KPI -->
+        <div class="row g-4 mb-4">
+            <div class="col-md-4">
+                <div class="glass-card kpi-card d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="kpi-title">Utilisateurs Enregistrés</div>
+                        <div class="kpi-value">{{ totalreg }}</div>
+                    </div>
+                    <div class="kpi-icon">
+                        <i class="material-icons">badge</i>
+                    </div>
                 </div>
-                {% else %}
-                <div class="d-grid gap-2 my-3">
-                    <a href="/" class="btn btn-danger btn-lg">
-                        Arrêter la reconnaissance <i class="material-icons">stop</i>
-                    </a>
-                </div>
-                {% endif %}
+            </div>
 
-                <table class="table table-striped table-bordered">
-                    <thead>
-                        <tr>
-                            <th>#</th>
-                            <th>Nom</th>
-                            <th>Identifiant</th>
-                            <th>Heure</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% if l %}
-                        {% for i in range(l) %}
-                        <tr>
-                            <td>{{ i+1 }}</td>
-                            <td>{{ names[i] }}</td>
-                            <td>{{ rolls[i] }}</td>
-                            <td>{{ times[i] }}</td>
-                        </tr>
-                        {% endfor %}
+            <div class="col-md-4">
+                <div class="glass-card kpi-card d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="kpi-title">Présences du {{ datetoday2 }}</div>
+                        <div class="kpi-value text-success">{{ l }}</div>
+                    </div>
+                    <div class="kpi-icon text-success">
+                        <i class="material-icons">task_alt</i>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="glass-card kpi-card d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="kpi-title">Moteur de Reconnaissance</div>
+                        <div class="kpi-value fs-4 text-cyan">YuNet + SFace</div>
+                    </div>
+                    <div class="kpi-icon text-cyan">
+                        <i class="material-icons">psychology</i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Section Caméra en Direct -->
+        {% if streaming %}
+        <div class="row mb-5">
+            <div class="col-12">
+                <div class="glass-card p-4 text-center">
+                    <div class="d-flex align-items-center justify-content-between mb-3">
+                        <h4 class="fw-bold mb-0 text-start">
+                            <i class="material-icons text-success align-middle me-2">videocam</i> Reconnaissance Faciale en En direct
+                        </h4>
+                        <span class="video-live-badge">
+                            <span class="pulse-dot"></span> EN DIRECT
+                        </span>
+                    </div>
+
+                    <div class="video-player-container my-3">
+                        <img src="{{ url_for('video_feed') }}" class="img-fluid w-100" style="max-height: 500px; object-fit: contain;" alt="Flux caméra en direct">
+                    </div>
+
+                    <div class="mt-3">
+                        <a href="/" class="btn btn-glass-danger btn-lg">
+                            <i class="material-icons align-middle me-1">stop</i> Arrêter la caméra
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Grille Principale : Présences et Ajout -->
+        <div class="row g-4 mb-5">
+
+            <!-- Colonne Gauche : Tableau des présences & Graphique -->
+            <div class="col-lg-7">
+                <div class="glass-card p-4 h-100">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+                        <h4 class="fw-bold mb-0">
+                            <i class="material-icons text-primary align-middle me-2">assignment</i> Présences du Jour
+                        </h4>
+
+                        {% if not streaming %}
+                        <a href="/start" class="btn btn-gradient">
+                            <i class="material-icons align-middle me-1">videocam</i> Démarrer la Caméra
+                        </a>
+                        {% else %}
+                        <a href="/" class="btn btn-glass-danger">
+                            <i class="material-icons align-middle me-1">stop</i> Arrêter la Caméra
+                        </a>
                         {% endif %}
-                    </tbody>
-                </table>
+                    </div>
+
+                    <!-- Barre de Recherche en Direct -->
+                    <div class="mb-3">
+                        <input type="text" id="tableSearch" class="form-control form-control-glass" placeholder="Rechercher par nom ou identifiant...">
+                    </div>
+
+                    <!-- Tableau des Présences -->
+                    <div class="table-responsive mb-4" style="max-height: 350px;">
+                        <table class="table table-glass text-start" id="attendanceTable">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Nom Complet</th>
+                                    <th>ID Unique</th>
+                                    <th>Heure de Passage</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% if l %}
+                                {% for i in range(l) %}
+                                <tr>
+                                    <td class="text-muted">{{ i+1 }}</td>
+                                    <td class="fw-semibold">{{ names[i] }}</td>
+                                    <td><span class="badge bg-secondary bg-opacity-50 font-monospace">{{ rolls[i] }}</span></td>
+                                    <td><span class="badge bg-success bg-opacity-20 text-success fw-normal"><i class="material-icons align-middle fs-6">schedule</i> {{ times[i] }}</span></td>
+                                </tr>
+                                {% endfor %}
+                                {% else %}
+                                <tr>
+                                    <td colspan="4" class="text-center py-4 text-muted">
+                                        <i class="material-icons fs-1 d-block mb-2 text-dim">event_busy</i>
+                                        Aucune présence enregistrée aujourd'hui.
+                                    </td>
+                                </tr>
+                                {% endif %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Graphique Analytics Chart.js -->
+                    <div class="pt-3 border-top border-secondary border-opacity-25">
+                        <h6 class="text-muted fw-bold mb-3 text-uppercase fs-7">Répartition des arrivées par heure</h6>
+                        <div style="height: 180px;">
+                            <canvas id="attendanceChart"></canvas>
+                        </div>
+                    </div>
+                </div>
             </div>
 
-            <!-- Colonne de droite : Formulaire d'ajout utilisateur -->
-            <div class="col-md-6 box">
-                <h2>Ajouter un nouvel utilisateur <i class="material-icons">person_add</i></h2>
+            <!-- Colonne Droite : Formulaire d'Ajout d'Utilisateur -->
+            <div class="col-lg-5">
+                <div class="glass-card p-4 h-100">
+                    <h4 class="fw-bold mb-3">
+                        <i class="material-icons text-info align-middle me-2">person_add</i> Inscrire un Utilisateur
+                    </h4>
+                    <p class="text-muted small mb-4">Positionnez le visage devant la webcam lors de l'enregistrement pour capturer 30 visages alignés 128D.</p>
 
-                <form action="/add" method="POST" enctype="multipart/form-data">
-                    <div class="mb-3">
-                        <label for="newusername" class="form-label"><strong>Nom complet*</strong></label>
-                        <input type="text" class="form-control" id="newusername" name="newusername" required>
+                    <form action="/add" method="POST">
+                        <div class="mb-3">
+                            <label for="newusername" class="form-label text-muted small fw-semibold">NOM ET PRÉNOM*</label>
+                            <input type="text" class="form-control form-control-glass" id="newusername" name="newusername" placeholder="ex: Mahmoud SARR" required>
+                        </div>
+
+                        <div class="mb-4">
+                            <label for="newuserid" class="form-label text-muted small fw-semibold">IDENTIFIANT UNIQUE (ID)*</label>
+                            <input type="number" class="form-control form-control-glass" id="newuserid" name="newuserid" placeholder="ex: 101" required>
+                        </div>
+
+                        <button type="submit" class="btn btn-gradient w-100 py-3 mb-3">
+                            <i class="material-icons align-middle me-1">camera</i> Capturer & Enregistrer
+                        </button>
+                    </form>
+
+                    <div class="p-3 glass-card bg-opacity-25 mt-4 text-center">
+                        <div class="small text-muted mb-2">Total utilisateurs enregistrés : <strong class="text-white">{{ totalreg }}</strong></div>
+                        <a href="/listusers" class="btn btn-sm btn-outline-info rounded-pill px-3">
+                            <i class="material-icons align-middle fs-6 me-1">visibility</i> Voir l'annuaire des profils
+                        </a>
                     </div>
-
-                    <div class="mb-3">
-                        <label for="newuserid" class="form-label"><strong>Identifiant unique*</strong></label>
-                        <input type="number" class="form-control" id="newuserid" name="newuserid" required>
-                    </div>
-
-                    <div class="d-grid">
-                        <button type="submit" class="btn btn-dark btn-lg">Ajouter l'utilisateur</button>
-                    </div>
-
-                    <p class="mt-4"><i>Utilisateurs enregistrés : {{ totalreg }}</i></p>
-                    <a href="listusers" class="btn btn-link">Voir la liste des utilisateurs</a>
-                </form>
+                </div>
             </div>
 
         </div>
+
     </div>
 
+    <!-- JavaScript Recherche & Chart.js -->
+    <script>
+        // Recherche dynamique dans le tableau des présences
+        document.getElementById('tableSearch')?.addEventListener('keyup', function() {
+            const value = this.value.toLowerCase();
+            const rows = document.querySelectorAll('#attendanceTable tbody tr');
+            rows.forEach(row => {
+                const text = row.textContent.toLowerCase();
+                row.style.display = text.includes(value) ? '' : 'none';
+            });
+        });
+
+        // Chargement du graphique Chart.js
+        fetch('/api/stats')
+            .then(res => res.json())
+            .then(data => {
+                if(data.success) {
+                    const ctx = document.getElementById('attendanceChart').getContext('2d');
+                    new Chart(ctx, {
+                        type: 'line',
+                        data: {
+                            labels: data.labels,
+                            datasets: [{
+                                label: 'Arrivées',
+                                data: data.values,
+                                borderColor: '#06b6d4',
+                                backgroundColor: 'rgba(6, 182, 212, 0.15)',
+                                fill: true,
+                                tension: 0.4,
+                                borderWidth: 2,
+                                pointBackgroundColor: '#6366f1'
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            plugins: { legend: { display: false } },
+                            scales: {
+                                x: { grid: { display: false }, ticks: { color: '#94a3b8' } },
+                                y: { grid: { color: 'rgba(255, 255, 255, 0.05)' }, ticks: { color: '#94a3b8', stepSize: 1 } }
+                            }
+                        }
+                    });
+                }
+            });
+    </script>
 </body>
 </html>
