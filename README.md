@@ -1,4 +1,4 @@
-# ⚡ SIGMA - Système Intelligent de Présence par Reconnaissance Faciale ML
+# ⚡ SIGMA - Système Intelligent de Présence par Reconnaissance Faciale (Deep Learning)
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.1-black.svg)](https://flask.palletsprojects.com/)
