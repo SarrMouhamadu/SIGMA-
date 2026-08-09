@@ -1,178 +1,101 @@
+# ⚡ SIGMA - Système Intelligent de Présence par Reconnaissance Faciale ML
 
-# 🎯 Face Recognition Attendance System
+[![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
+[![Flask](https://img.shields.io/badge/Flask-3.1-black.svg)](https://flask.palletsprojects.com/)
+[![OpenCV](https://img.shields.io/badge/OpenCV-YuNet%20%2B%20SFace-green.svg)](https://opencv.org/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-SQLAlchemy-blue.svg)](https://www.postgresql.org/)
+[![License](https://img.shields.io/badge/License-MIT-purple.svg)](#)
 
-## 📌 Overview
-This project is a web-based attendance system that uses face recognition to automatically identify individuals and record their presence in real time.
-
-It combines computer vision and machine learning to replace traditional attendance methods with a more efficient and contactless solution.
-
----
-
-## 🚀 Features
-- 👤 User registration (via webcam or image upload)  
-- 🧠 Face detection and extraction  
-- 🎥 Real-time face recognition using webcam  
-- 🕒 Automatic attendance logging with timestamps  
-- 🌐 Simple web interface built with Flask  
+**SIGMA** est une application web moderne de pointe permettant la prise de présence automatique par reconnaissance faciale en temps réel. Elle combine des modèles **Deep Learning ONNX (YuNet & SFace)** pour la détection et l'extraction d'embeddings 128D, un stockage **PostgreSQL**, et une interface utilisateur web au design **Glassmorphism Dark Mode**.
 
 ---
 
-## 🛠️ Technologies Used
-- Flask – Web framework  
-- OpenCV – Image processing and face detection  
-- Scikit-learn – Machine learning model  
-- Pandas – Data handling and storage  
-- NumPy – Numerical operations  
+## ✨ Fonctionnalités Clés
+
+- 🧠 **Intelligence Artificielle & Deep Learning** :
+  - Détection faciale ultra-précise avec **YuNet** (insensible à la luminosité et aux angles).
+  - Extraction de descripteurs faciaux 128-dimensionnels avec **SFace**.
+  - Classification KNN par métrique cosinus avec détection automatique des visages non enregistrés (**"Inconnu"**).
+- 📹 **Streaming Caméra en Direct (MJPEG)** :
+  - Flux vidéo en direct directement intégré dans le navigateur web Chrome/Safari sans plantage système.
+- 🗄️ **Base de Données Relationnelle (PostgreSQL)** :
+  - Gestion des profils et horodatage des présences via **Flask-SQLAlchemy**.
+  - Basculement automatique (*fallback*) vers SQLite si PostgreSQL n'est pas démarré localement.
+- 🎨 **Interface Web Moderne & Responsive (UI/UX)** :
+  - Style **Glassmorphism & Dark Mode** avec typographie Google Fonts (*Inter* & *Plus Jakarta Sans*).
+  - Cartes d'indicateurs KPI et graphiques analytiques **Chart.js** pour suivre la répartition horaire des présences.
+  - Recherche dynamique en temps réel sur les tableaux et la liste des profils.
 
 ---
 
-## 📂 Project Structure
+## 🛠️ Stack Technique
+
+- **Backend** : Python, Flask, Flask-SQLAlchemy, Python-dotenv
+- **Computer Vision & ML** : OpenCV (YuNet, SFace ONNX), Scikit-Learn, NumPy, Joblib
+- **Base de Données** : PostgreSQL / SQLite
+- **Frontend** : HTML5, CSS3 Glassmorphic, Bootstrap 5, Chart.js, JavaScript (ES6)
+
+---
+
+## 📂 Structure du Projet
+
+```text
+SIGMA/
+├── app.py                             # Serveur web Flask, logique ORM & ML
+├── models/                            # Modèles Deep Learning ONNX
+│   ├── face_detection_yunet_2023mar.onnx
+│   └── face_recognition_sface_2021dec.onnx
+├── static/
+│   ├── css/style.css                  # Design System Glassmorphism Dark Mode
+│   └── utilisateurs/                  # Visages 128D capturés par profil
+├── Templates/
+│   ├── home.html                      # Dashboard principal & Streaming Caméra
+│   └── listusers.html                 # Annuaire interactif des profils
+├── Presences/                         # Logs de secours CSV
+├── .env.example                       # Exemple de configuration des variables d'environnement
+└── requirements.txt                   # Dépendances Python
 ```
 
-Face-Recognition-Attendance-System/
-│
-├── app.py
-├── requirements.txt
-├── haarcascade_frontalface_default.xml
-│
-├── EXTRACTEUR/
-│   ├── images_input/
-│   ├── faces_output/
-│   └── zz Images Recolte/
-│
-├── static/
-│   ├── img/
-│   ├── modele/
-│   └── utilisateurs/
-│
-├── Templates/
-└── Presences/
-
-````
-
 ---
 
-## ⚙️ Installation
+## ⚙️ Installation & Démarrage Rapide
 
-### 1. Clone the repository
-```bash
-git clone https://github.com/YOUR_USERNAME/Face-Recognition-Attendance-System.git
-cd Face-Recognition-Attendance-System
-````
-
-### 2. Install dependencies
+### 1. Cloner le dépôt
 
 ```bash
+git clone https://github.com/SarrMouhamadu/SIGMA-.git
+cd SIGMA
+```
+
+### 2. Créer un environnement virtuel et installer les dépendances
+
+```bash
+python3 -m venv venv
+source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 3. Run the application
+### 3. Configurer la base de données (Optionnel)
+
+Copiez le fichier exemple `.env.example` en `.env` :
+
+```bash
+cp .env.example .env
+```
+
+*Remarque : Si vous n'avez pas de serveur PostgreSQL actif, l'application basculera automatiquement sur une base de données locale SQLite sans configuration nécessaire.*
+
+### 4. Lancer l'application
 
 ```bash
 python app.py
 ```
 
-### 4. Open in browser
-
-```
-http://127.0.0.1:5000
-```
+Ouvrez votre navigateur sur **`http://127.0.0.1:5001`** !
 
 ---
 
-## 🧠 How It Works
+## 👨‍💻 Auteurs
 
-1. Users are registered with multiple face images
-2. Faces are detected and extracted using OpenCV
-3. A machine learning model is trained on the dataset
-4. The system recognizes faces in real time via webcam
-5. Attendance is recorded automatically with timestamps
-
----
-
-## 📸 Registration Methods
-
-### 🔹 Live Registration (Webcam)
-
-1. Click "Register New User" in the web interface
-2. Enter name and ID
-3. Position face in front of webcam
-4. System automatically captures multiple angles
-5. Faces are extracted and stored in `static/utilisateurs/`
-
-### 🔹 Remote Registration (Image Upload)
-
-1. Place ~30 images of a person in `EXTRACTEUR/images_input/`
-2. Run the extraction script:
-
-```bash
-python EXTRACTEUR/extracteur.py
-```
-
-3. Extracted faces appear in `EXTRACTEUR/faces_output/`
-4. Review and select best quality faces
-5. Manually move selected faces to `static/utilisateurs/[Name_ID]/`
-6. Ensure folder naming follows format: `Name_ID` (e.g., `John DOE_007`)
-
----
-
-## 🎯 Model Training
-
-After adding new users, retrain the model:
-
-> The training script should:
->
-> 1. Load all images from `static/utilisateurs/`
-> 2. Extract features from faces
-> 3. Train classifier
-> 4. Save model to `static/modele/`
-
-If you don't have a separate training script, the model may train automatically when the app starts.
-
----
-
-## 📊 Attendance Management
-
-### Viewing Attendance
-
-* Attendance logs are stored in `Presences/` folder
-* Each entry contains: Name, ID, Date, Time
-* CSV format for easy export
-
-### Exporting Data
-
-```bash
-cp Presences/*.csv /path/to/export/
-```
-
----
-
-## ⚠️ Limitations
-
-* No database integration (file-based storage)
-* Limited scalability
-* Basic security (no authentication system)
-* Sensitive to lighting conditions
-
----
-
-## 🔮 Future Improvements
-
-* Database integration (SQLite/MySQL)
-* Deep learning-based face recognition
-* Authentication system
-* Deployment to cloud
-
----
-
-## 📜 Disclaimer
-
-This project is for educational purposes only. Use of facial recognition must comply with privacy and legal regulations.
-
----
-
-## 👨‍💻 Author
-
-GitHub: [@Fugaaru](https://github.com/Fugaaru)
-
-```
+- **Mahmoud SARR** & **Yaya DIAO**
+- Dépôt officiel GitHub : [SarrMouhamadu/SIGMA-](https://github.com/SarrMouhamadu/SIGMA-)
