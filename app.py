@@ -23,8 +23,12 @@ nb_images = 30
 date_du_jour = date.today().strftime("%m_%d_%y")
 date_affichage = date.today().strftime("%d-%B-%Y")
 
-# Chargement du détecteur de visage Haar Cascade
-detecteur_visage = cv2.CascadeClassifier('haarcascade_frontalface_default.xml')
+# Chargement des modèles Deep Learning ONNX d'OpenCV (YuNet & SFace)
+detector_model = 'models/face_detection_yunet_2023mar.onnx'
+sface_model = 'models/face_recognition_sface_2021dec.onnx'
+
+detector = cv2.FaceDetectorYN.create(detector_model, '', (320, 320), 0.5, 0.3, 5000)
+recognizer = cv2.FaceRecognizerSF.create(sface_model, '')
 
 # Création des dossiers nécessaires
 if not os.path.isdir('Presences'):
@@ -43,23 +47,41 @@ if f'Presence-{date_du_jour}.csv' not in os.listdir('Presences'):
 def nombre_utilisateurs():
     return len(os.listdir('static/utilisateurs'))
 
-# Extraction des visages dans une image
+# Extraction des visages avec YuNet (Deep Learning)
 def extraire_visages(img):
     try:
-        gris = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-        visages = detecteur_visage.detectMultiScale(gris, 1.2, 5, minSize=(20, 20))
-        return visages
+        h, w, _ = img.shape
+        detector.setInputSize((w, h))
+        _, faces = detector.detect(img)
+        return faces if faces is not None else []
     except Exception:
         return []
 
-# Identifier le visage via le modèle KNN
-def identifier_visage(tableau_visage):
-    modele = joblib.load('static/modele/modele_reconnaissance.pkl')
-    return modele.predict(tableau_visage)
+# Extraction des embeddings 128D avec SFace
+def extraire_embedding(img, face_info=None):
+    try:
+        if face_info is not None:
+            aligned = recognizer.alignCrop(img, face_info)
+            feat = recognizer.feature(aligned)
+        else:
+            feat = recognizer.feature(img)
+        return feat.flatten()
+    except Exception:
+        return None
 
-# Entraîner le modèle avec les visages enregistrés
+# Identifier le visage via le modèle KNN et seuil de confiance cosinus
+def identifier_visage(embedding):
+    modele = joblib.load('static/modele/modele_reconnaissance.pkl')
+    distances, indices = modele.kneighbors([embedding], n_neighbors=1)
+    distance_cosinus = distances[0][0]
+    # Seuil de distance cosinus (si > 0.65, le visage n'est pas reconnu)
+    if distance_cosinus > 0.65:
+        return "Inconnu"
+    return modele.predict([embedding])[0]
+
+# Entraîner le modèle KNN avec les embeddings 128D
 def entrainer_modele():
-    visages = []
+    embeddings = []
     etiquettes = []
     utilisateurs = os.listdir('static/utilisateurs')
     for utilisateur in utilisateurs:
@@ -69,13 +91,15 @@ def entrainer_modele():
                 if image.lower().endswith(('.jpg', '.jpeg', '.png')):
                     img = cv2.imread(f'{dossier_user}/{image}')
                     if img is not None:
-                        visage_redimensionne = cv2.resize(img, (50, 50))
-                        visages.append(visage_redimensionne.ravel())
-                        etiquettes.append(utilisateur)
-    if len(visages) > 0:
-        knn = KNeighborsClassifier(n_neighbors=min(5, len(visages)))
-        knn.fit(np.array(visages), etiquettes)
+                        emb = extraire_embedding(img)
+                        if emb is not None:
+                            embeddings.append(emb)
+                            etiquettes.append(utilisateur)
+    if len(embeddings) > 0:
+        knn = KNeighborsClassifier(n_neighbors=min(5, len(embeddings)), metric='cosine')
+        knn.fit(np.array(embeddings), etiquettes)
         joblib.dump(knn, 'static/modele/modele_reconnaissance.pkl')
+        print(f"[ML] Modèle KNN 128D réentraîné avec succès sur {len(embeddings)} images.")
 
 # Extraire les données de présence du jour
 def extraire_presence():
@@ -113,7 +137,7 @@ def supprimer_dossier(dossier_utilisateur):
             os.remove(dossier_utilisateur + '/' + fichier)
         os.rmdir(dossier_utilisateur)
 
-# Generator pour le flux vidéo webcam directement dans le navigateur
+# Generator pour le flux vidéo webcam dans le navigateur
 def generer_flux_video():
     cap = cv2.VideoCapture(0)
     while True:
@@ -122,23 +146,32 @@ def generer_flux_video():
             break
         visages = extraire_visages(frame)
         if len(visages) > 0:
-            (x, y, w, h) = visages[0]
-            cv2.rectangle(frame, (x, y), (x+w, y+h), (0, 255, 0), 2)
-            if 'modele_reconnaissance.pkl' in os.listdir('static/modele'):
-                try:
-                    visage = cv2.resize(frame[y:y+h, x:x+w], (50, 50))
-                    personne_identifiee = identifier_visage(visage.reshape(1, -1))[0]
-                    ajouter_presence(personne_identifiee)
-                    cv2.putText(frame, f'{personne_identifiee}', (x, y-10),
-                                cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2)
-                except Exception:
-                    pass
+            for face_info in visages:
+                x, y, w, h = int(face_info[0]), int(face_info[1]), int(face_info[2]), int(face_info[3])
+                x, y = max(0, x), max(0, y)
+                w, h = min(frame.shape[1] - x, w), min(frame.shape[0] - y, h)
+
+                if 'modele_reconnaissance.pkl' in os.listdir('static/modele'):
+                    try:
+                        emb = extraire_embedding(frame, face_info)
+                        if emb is not None:
+                            personne = identifier_visage(emb)
+                            color = (0, 255, 0) if personne != "Inconnu" else (0, 0, 255)
+                            cv2.rectangle(frame, (x, y), (x+w, y+h), color, 2)
+                            if personne != "Inconnu":
+                                ajouter_presence(personne)
+                            cv2.putText(frame, f'{personne}', (x, y-10),
+                                        cv2.FONT_HERSHEY_SIMPLEX, 0.9, color, 2)
+                    except Exception:
+                        cv2.rectangle(frame, (x, y), (x+w, y+h), (0, 255, 0), 2)
+                else:
+                    cv2.rectangle(frame, (x, y), (x+w, y+h), (0, 255, 0), 2)
+
         ret, buffer = cv2.imencode('.jpg', frame)
         if not ret:
             continue
-        frame_bytes = buffer.tobytes()
         yield (b'--frame\r\n'
-               b'Content-Type: image/jpeg\r\n\r\n' + frame_bytes + b'\r\n')
+               b'Content-Type: image/jpeg\r\n\r\n' + buffer.tobytes() + b'\r\n')
     cap.release()
 
 #################### ROUTES FLASK ####################
@@ -207,32 +240,39 @@ def ajouter_utilisateur():
                                totalreg=nombre_utilisateurs(), datetoday2=date_affichage,
                                mess="Impossible d'accéder à la caméra. Vérifiez les autorisations dans Réglages Système.")
 
-    print(f"[CAMERA] Démarrage de la capture pour {nom} ({identifiant})...")
+    print(f"[CAMERA] Démarrage de la capture YuNet/SFace pour {nom} ({identifiant})...")
     while True:
         ret, frame = cap.read()
         if not ret or frame is None:
             break
         visages = extraire_visages(frame)
-        for (x, y, w, h) in visages:
-            cv2.rectangle(frame, (x, y), (x+w, y+h), (255, 0, 0), 2)
-            if j % 5 == 0:
-                chemin = f"{dossier_images}/{nom}_{i}.jpg"
-                cv2.imwrite(chemin, frame[y:y+h, x:x+w])
-                print(f"[CAMERA] Photo #{i+1}/{nb_images} enregistrée")
-                i += 1
-            j += 1
-        if j == nb_images * 5:
-            print("[CAMERA] 30 photos enregistrées avec succès.")
+        if len(visages) > 0:
+            for face_info in visages:
+                if j % 5 == 0:
+                    aligned = recognizer.alignCrop(frame, face_info)
+                    chemin = f"{dossier_images}/{nom}_{i}.jpg"
+                    cv2.imwrite(chemin, aligned)
+                    print(f"[CAMERA] Visage aligné #{i+1}/{nb_images} enregistré")
+                    i += 1
+                j += 1
+        if j == nb_images * 5 or i >= nb_images:
+            print("[CAMERA] 30 visages alignés enregistrés avec succès.")
             break
     cap.release()
 
-    print("Entraînement du modèle...")
+    print("[ML] Entraînement du modèle KNN 128D...")
     entrainer_modele()
 
     noms, ids, heures, total = extraire_presence()
     return render_template('home.html', names=noms, rolls=ids, times=heures, l=total,
                            totalreg=nombre_utilisateurs(), datetoday2=date_affichage,
-                           mess=f"Utilisateur '{nom}' ajouté avec succès (30 photos capturées).")
+                           mess=f"Utilisateur '{nom}' ajouté avec succès (30 visages alignés capturés).")
 
 if __name__ == '__main__':
+    # Entraîner au démarrage si des utilisateurs existent
+    if len(os.listdir('static/utilisateurs')) > 0:
+        try:
+            entrainer_modele()
+        except Exception as e:
+            print("[ML] Erreur initialisation modèle:", e)
     app.run(host='0.0.0.0', port=5001, debug=True)
